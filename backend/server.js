@@ -20,8 +20,24 @@ const app = express();
 
 // ─── Security Middleware ─────────────────────────────────────────────────────
 app.use(helmet());
+
+// Allow multiple origins: local dev + any Vercel deployment
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',').map(o => o.trim()) : []),
+];
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173',
+  origin: (origin, callback) => {
+    // Allow requests with no origin (e.g., curl, Postman, same-origin)
+    if (!origin) return callback(null, true);
+    // Allow any vercel.app domain for the project
+    if (origin.endsWith('.vercel.app') || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    callback(new Error(`CORS: Origin ${origin} not allowed`));
+  },
   credentials: true,
 }));
 
@@ -45,6 +61,20 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
+}
+
+// ─── Serverless DB Bootstrap (Vercel only) ───────────────────────────────────
+// On Vercel, connectDB() is never called by startServer(), so we lazily
+// connect on the first incoming request instead.
+if (process.env.VERCEL) {
+  let dbReady = false;
+  app.use(async (req, res, next) => {
+    if (!dbReady) {
+      await connectDB();
+      dbReady = true;
+    }
+    next();
+  });
 }
 
 // ─── Health / Status Route ───────────────────────────────────────────────────
@@ -107,6 +137,10 @@ const startServer = async () => {
   });
 };
 
-startServer();
+// In a normal Node.js environment, start the server.
+// On Vercel (serverless), app.listen() is a no-op — DB is connected lazily above.
+if (!process.env.VERCEL) {
+  startServer();
+}
 
 module.exports = app;

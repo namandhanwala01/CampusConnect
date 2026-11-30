@@ -1,5 +1,7 @@
 import axios from 'axios'
 
+// In development, Vite proxies /api → localhost:5000
+// In production on Vercel, the monorepo routes /api → backend/server.js (same domain)
 const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },

@@ -19,8 +19,17 @@ export default function OpportunityDetail() {
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await opportunityService.getOne(id)
-        setOpportunity(res.data.data)
+        // Load opportunity and check existing application in parallel
+        const [oppRes, myAppsRes] = await Promise.all([
+          opportunityService.getOne(id),
+          applicationService.getMyApplications({ limit: 100 }),
+        ])
+        setOpportunity(oppRes.data.data)
+        // Check if user already applied to this opportunity
+        const alreadyApplied = myAppsRes.data.data.some(
+          (app) => app.opportunity?._id === id || app.opportunity === id
+        )
+        setHasApplied(alreadyApplied)
       } catch (err) {
         toast.error(extractError(err))
         navigate('/dashboard/opportunities')
